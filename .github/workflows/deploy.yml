@@ -1,0 +1,64 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+    env:
+      AWS_REGION: us-east-1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::133652389253:role/gha-mkdir-foo-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Test api
+        working-directory: api
+        run: |
+          npm ci
+          find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check bin/www
+          npm test --if-present
+
+      - name: Test web
+        working-directory: web
+        run: |
+          npm ci
+          find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check bin/www
+          npm test --if-present
+
+      - name: Setup Terraform
+        if: hashFiles('infra/**/*.tf') != ''
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Validate Terraform
+        if: hashFiles('infra/**/*.tf') != ''
+        working-directory: infra
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+      # TODO: build/push images and deploy once runtime is decided (see memory/architecture.md).
