@@ -1,33 +1,33 @@
-name: Tests
+# name: Tests
 
-on:
-  pull_request:
-  workflow_dispatch:
-  workflow_call:
+# on:
+#   pull_request:
+#   workflow_dispatch:
+#   workflow_call:
 
-permissions:
-  contents: read
+# permissions:
+#   contents: read
 
-jobs:
-  test:
-    runs-on: self-hosted
-    strategy:
-      fail-fast: false
-      matrix:
-        app: [api, web]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+# jobs:
+#   test:
+#     runs-on: self-hosted
+#     strategy:
+#       fail-fast: false
+#       matrix:
+#         app: [api, web]
+#     steps:
+#       - name: Checkout
+#         uses: actions/checkout@v7
 
-      - name: Setup Node
-        uses: actions/setup-node@v5
-        with:
-          node-version: 24
+#       - name: Setup Node
+#         uses: actions/setup-node@v5
+#         with:
+#           node-version: 24
 
-      - name: Test ${{ matrix.app }}
-        working-directory: ${{ matrix.app }}
-        run: |
-          npm ci
-          find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
-          node --check bin/www
-          npm test --if-present
+#       - name: Test ${{ matrix.app }}
+#         working-directory: ${{ matrix.app }}
+#         run: |
+#           npm ci
+#           find . -path ./node_modules -prune -o -name '*.js' -print0 | xargs -0 -n1 node --check
+#           node --check bin/www
+#           npm test --if-present

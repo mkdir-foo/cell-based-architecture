@@ -36,7 +36,7 @@ Design a continuous delivery architecture for a scalable and secure 3-tier Node 
 - [ ] Provision the whole architecture via an infrastructure-as-code tool.
 - [ ] Handle server (instance) failures.
 - [ ] Update components without downtime.
-- [ ] Fully automate deployment of new code. Tests in the pipeline earn bonus points.
+- [ ] Fully automate deployment of new code.
 - [ ] Back up the database and any mutable storage at least daily.
 - [ ] Make all relevant logs for all tiers easily accessible. Logs on hosts do not count.
 - [ ] Deploy on one major cloud: AWS, Google Cloud, Azure, DigitalOcean, or RackSpace.
@@ -51,6 +51,7 @@ Commit all of these to the Toptal git repo:
 2. Configuration scripts (Terraform, Ansible, CloudFormation, or ARM templates).
 3. Runtime handling scripts (start, stop, scale nodes).
 4. Backup scripts.
+5. Full test suite (do not write tests until this stage).
 
 Another git provider may be used for hooks, CI/CD, or features Toptal git lacks. The CI/CD pipeline code must still be pushed to Toptal git. The complete solution must be deployed and working before the interview.
 

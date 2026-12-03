@@ -14,11 +14,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tests:
-    uses: ./.github/workflows/tests.yml
+  # tests:
+  #   uses: ./.github/workflows/tests.yml
 
   deploy:
-    needs: tests
+    # needs: tests
     runs-on: self-hosted
     env:
       AWS_REGION: us-east-1

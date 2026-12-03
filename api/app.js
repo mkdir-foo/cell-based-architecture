@@ -12,6 +12,7 @@ const conString = {
 };
 
 // Routes
+app.get('/api/health', function(req, res) { res.send('ok'); });
 app.get('/api/status', function(req, res) {
 //'SELECT now() as time', [], function(err, result
   
@@ -20,12 +21,14 @@ app.get('/api/status', function(req, res) {
   // connection using created pool
   pool.connect((err, client, release) => {
     if (err) {
+      res.status(500).end()
       return console.error('Error acquiring client', err.stack)
     }
     client.query('SELECT now() as time', (err, result) => {
       release()
     if (err) {
       console.log(err);
+      res.status(500).end()
       return console.error('Error executing query', err.stack)
     }
     res.status(200).send(result.rows);
