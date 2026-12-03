@@ -1,0 +1,24 @@
+{
+  "features": {
+    "ghcr.io/faangbait/dnf-features/claude:1": {
+      "version": "1.0.7",
+      "resolved": "ghcr.io/faangbait/dnf-features/claude@sha256:7a447951818a182620941616fc0adec4525a0ae90eb910b5aef8337b81728bb3",
+      "integrity": "sha256:7a447951818a182620941616fc0adec4525a0ae90eb910b5aef8337b81728bb3"
+    },
+    "ghcr.io/faangbait/dnf-features/faangbait-skills:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/faangbait/dnf-features/faangbait-skills@sha256:a3a145ff32c065aaa1daf02d27a215a20fb2f26572b2f09860a5a7db521f4c71",
+      "integrity": "sha256:a3a145ff32c065aaa1daf02d27a215a20fb2f26572b2f09860a5a7db521f4c71"
+    },
+    "ghcr.io/faangbait/dnf-features/secure-containers:1": {
+      "version": "1.0.1",
+      "resolved": "ghcr.io/faangbait/dnf-features/secure-containers@sha256:5d94fd05bccfb3845c9041967d9091b346bf29c86023cf9f3e78c0106b47e1cc",
+      "integrity": "sha256:5d94fd05bccfb3845c9041967d9091b346bf29c86023cf9f3e78c0106b47e1cc"
+    },
+    "ghcr.io/faangbait/dnf-features/terraform:1": {
+      "version": "1.0.18",
+      "resolved": "ghcr.io/faangbait/dnf-features/terraform@sha256:8cffbcdabd00920738cdbae0f1c800fcb505e903464e9b7a035b0edfb46ef609",
+      "integrity": "sha256:8cffbcdabd00920738cdbae0f1c800fcb505e903464e9b7a035b0edfb46ef609"
+    }
+  }
+}

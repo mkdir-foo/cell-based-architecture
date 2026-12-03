@@ -1,0 +1,43 @@
+{
+    "name": "toptal-screening",
+    "image": "faangbait/workspaces:devops",
+    "features": {
+        // "ghcr.io/faangbait/dnf-features/kubectl-helm-minikube:1": {
+        //     "minikube": "none"
+        // },
+        "ghcr.io/faangbait/dnf-features/faangbait-skills:1": {
+            "skills": "intree-memory"
+        },
+        "ghcr.io/faangbait/dnf-features/claude:1": {},
+        "ghcr.io/faangbait/dnf-features/terraform:1": {},
+        "ghcr.io/faangbait/dnf-features/secure-containers:1": {}
+    },
+    "containerEnv": {
+        "AWS_PROFILE": "power-developer"
+    },
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "pjmiravalle.terraform-advanced-syntax-highlighting",
+                "run-at-scale.terraform-doc-snippets",
+                "yoavbls.pretty-ts-errors",
+                "ecmel.vscode-html-css"
+            ],
+            "settings": {
+                "[typescript]": {
+                    "editor.defaultFormatter": "vscode.typescript-language-features"
+                },
+                "python.terminal.useEnvFile": true
+            }
+        }
+    },
+    "postCreateCommand": {
+        // "install-gitlab": "curl -fsSL https://gitlab.com/gitlab-org/cli/-/releases/v1.135.0/downloads/glab_1.135.0_linux_amd64.tar.gz | sudo tar -xzf - -C /usr/local/ && grep -E '^GITLAB_PERSONAL_ACCESS_TOKEN=' .env | cut -d '=' -f2- | glab auth login --hostname git.toptal.com --stdin",
+        "configure-aws-sso": "echo W3Byb2ZpbGUgcG93ZXItZGV2ZWxvcGVyXQpzc29fc2Vzc2lvbiA9IGxpbWl0bGVzcy1zc28Kc3NvX2FjY291bnRfaWQgPSAxMzM2NTIzODkyNTMKc3NvX3JvbGVfbmFtZSA9IFBvd2VyRGV2ZWxvcGVyCnJlZ2lvbiA9IHVzLWVhc3QtMQpvdXRwdXQgPSBqc29uCgpbc3NvLXNlc3Npb24gbGltaXRsZXNzLXNzb10Kc3NvX3N0YXJ0X3VybCA9IGh0dHBzOi8vZC05MDY3ZWUzYzQzLmF3c2FwcHMuY29tL3N0YXJ0LyMKc3NvX3JlZ2lvbiA9IHVzLWVhc3QtMQpzc29fcmVnaXN0cmF0aW9uX3Njb3BlcyA9IHNzbzphY2NvdW50OmFjY2Vzcwo= | base64 -d | install -D -m 600 /dev/stdin ~/.aws/config",
+        "install-ansible": "pip-3.14 install --user ansible-core argcomplete && activate-global-python-argcomplete --user"
+    },
+    "mounts": [
+        // "source=${localEnv:HOME}${localEnv:USERPROFILE}/.kube,target=/usr/local/share/kube-localhost,type=bind,readonly",
+        "source=limitless-build,target=${containerWorkspaceFolder}/build,type=volume"
+    ]    
+}
