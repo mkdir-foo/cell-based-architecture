@@ -8,7 +8,9 @@ const conString = {
     database: process.env.DB,
     password: process.env.DBPASS,
     host: process.env.DBHOST,
-    port: process.env.DBPORT                
+    port: process.env.DBPORT,
+    // Server cert is self-signed (CN postgres.internal). Name verification stays off.
+    ssl: process.env.DBSSL === 'require' ? { rejectUnauthorized: false } : false
 };
 
 // Routes
