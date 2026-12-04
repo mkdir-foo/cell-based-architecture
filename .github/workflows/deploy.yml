@@ -42,33 +42,48 @@ jobs:
           terraform init -backend=false
           terraform validate
 
-      - name: Build images
-        run: |
-          docker build -t web:${{ github.sha }} web
-          docker build -t api:${{ github.sha }} api
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: remote
+          endpoint: unix:///run/user/1000/buildkit/buildkitd.sock
 
-      - name: Push and roll
-        env:
-          IMAGE_TAG: ${{ github.sha }}
+      - name: Log in to Amazon ECR
+        id: ecr
         run: |
           set -eu
           account=$(aws sts get-caller-identity --query Account --output text)
           registry="${account}.dkr.ecr.${AWS_REGION}.amazonaws.com"
           cluster="${CELL}-${ENVIRONMENT}"
+          echo "registry=${registry}" >> "$GITHUB_ENV"
+          echo "cluster=${cluster}" >> "$GITHUB_ENV"
           if ! aws ecs describe-task-definition --task-definition "${cluster}-web" >/dev/null 2>&1; then
             echo "Task definition ${cluster}-web is absent. Apply infra/ before image rollout."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           aws ecr get-login-password --region "$AWS_REGION" \
             | docker login --username AWS --password-stdin "$registry"
 
+      - name: Build images
+        if: steps.ecr.outputs.skip != 'true'
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -eu
+          docker buildx build --push -t "${registry}/${CELL}/web:${IMAGE_TAG}" web
+          docker buildx build --push -t "${registry}/${CELL}/api:${IMAGE_TAG}" api
+
+      - name: Roll services
+        if: steps.ecr.outputs.skip != 'true'
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -eu
           roll() {
             name=$1
             family="${cluster}-${name}"
-            repo="${CELL}/${name}"
-            image="${registry}/${repo}:${IMAGE_TAG}"
-            docker tag "${name}:${IMAGE_TAG}" "$image"
-            docker push "$image"
+            image="${registry}/${CELL}/${name}:${IMAGE_TAG}"
             td=$(aws ecs describe-task-definition --task-definition "$family" --query taskDefinition)
             new=$(printf '%s' "$td" | jq --arg image "$image" '
               .containerDefinitions[0].image = $image

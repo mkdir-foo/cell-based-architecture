@@ -1,7 +1,7 @@
 variable "github_repo" {
   description = "owner/name allowed to assume CI roles."
   type        = string
-  default     = "mkdir-foo/toptal-screen"
+  default     = "mkdir-foo@315348116/toptal-screen@1481755547"
 }
 
 variable "ecs_service_arns" {

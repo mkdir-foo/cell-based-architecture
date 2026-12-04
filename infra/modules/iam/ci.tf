@@ -40,7 +40,7 @@ data "aws_iam_policy_document" "gha_assume" {
 resource "aws_iam_role" "gha" {
   for_each = data.aws_iam_policy_document.gha_assume
 
-  name                 = "gha-${split("/", var.github_repo)[0]}-${each.key}"
+  name                 = "gha-${split("@", var.github_repo)[0]}-${each.key}"
   assume_role_policy   = each.value.json
   max_session_duration = 3600
 }
