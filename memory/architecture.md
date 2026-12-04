@@ -6,6 +6,7 @@ metadata:
 paths:
   - "memory/guidelines.md"
   - "README.md"
+  - "memory/infra.md"
 ---
 
 # Target Architecture
@@ -30,17 +31,19 @@ paths:
 - IaC: Terraform. Installed in container; devcontainer ships terraform editor extensions.
 - CI: pipeline code lives in the repo. See [[environment]].
 
-## Proposed, NOT confirmed by user
+## Runtime and Data Tier
 
-Runtime TBD. Ask before building. A very expensive demo project, do NOT do this:
-
-- Runtime: ECS Fargate behind ALB, rolling deploys. RDS Postgres Multi-AZ in private subnets. CloudFront in front of web.
-- Observability: CloudWatch Logs, Container Insights, RDS Performance Insights, dashboard.
-- Backups: AWS Backup daily.
+- Database: one EC2 Postgres in a private data subnet. See [[infra]].
+- Runtime: ECS Fargate. Two services, `web` and `api`, two tasks each, private subnets. ALB is the cell gateway. CloudFront (`PriceClass_All`) is the public door. See [[infra]].
+- Web calls API at `http://api.svc.<cell>.internal:3000` (`API_HOST`). API calls `db.<cell>.internal` with `DBSSL=require`.
+- Observability: CloudWatch dashboard `<cell>-<env>-runtime` (ALB, ECS, Postgres CPU). ALB and DB alarms publish to the cell SNS topic. Web, API, and Postgres logs are CloudWatch log groups.
+- Backups: AWS Backup daily plus nightly pg_dump to S3.
+- Incident response: TBD. Alerts land on one SNS topic.
+- CDN: CloudFront in `infra/modules/runtime`. Default certificate. No custom domain in this account.
 
 Related: [[environment]], [[app-bugs]].
 
 # TODO / Future Projects
 
-- Get user decision on runtime
 - Architecture diagram for interview.
+- Apply `infra/` (NAT, database, Fargate, IAM trust). Not applied yet.

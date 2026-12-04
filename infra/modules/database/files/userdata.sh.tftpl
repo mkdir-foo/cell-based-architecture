@@ -1,0 +1,23 @@
+#!/bin/bash
+# Rendered by Terraform. Logic lives in files/bootstrap.sh and files/pg-backup.sh.
+set -euo pipefail
+exec > >(tee -a /var/log/db-bootstrap.log) 2>&1
+
+cat > /etc/db-bootstrap.env <<'ENV'
+%{ for k, v in env ~}
+${k}='${v}'
+%{ endfor ~}
+ENV
+chmod 0644 /etc/db-bootstrap.env
+
+cat > /usr/local/bin/pg-backup.sh <<'PG_BACKUP_EOF'
+${backup}
+PG_BACKUP_EOF
+chmod 0750 /usr/local/bin/pg-backup.sh
+
+cat > /usr/local/bin/db-bootstrap.sh <<'DB_BOOTSTRAP_EOF'
+${bootstrap}
+DB_BOOTSTRAP_EOF
+chmod 0750 /usr/local/bin/db-bootstrap.sh
+
+/usr/local/bin/db-bootstrap.sh
