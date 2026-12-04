@@ -5,7 +5,7 @@ metadata:
   type: project
 paths:
   - "memory/guidelines.md"
-  - "README.md"
+  - "cells/node-3tier/README.md"
   - "memory/infra.md"
 ---
 
@@ -14,7 +14,7 @@ paths:
 ## Files
 
 - `memory/guidelines.md`: Toptal screening brief. Requirements checklist, deliverables, 7-day deadline. See [[guidelines]].
-- `README.md`: upstream app overview: `web <=> api <=> db`.
+- `cells/node-3tier/README.md`: cell overview: `web <=> api <=> db`. Image builds read Dockerfiles in that directory only.
 
 ## Fixed Requirements (from brief)
 

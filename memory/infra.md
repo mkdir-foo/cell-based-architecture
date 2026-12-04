@@ -18,7 +18,7 @@ Greenfield. One AWS account (575528165388, an AWS Organizations linked account; 
 - `infra/outputs.tf`: per-cell outputs as maps keyed by cell name (CloudFront domain, ALB, ECS cluster, ECR, DB).
 - `infra/scripts/start.sh`, `stop.sh`, `scale.sh`: set ECS desired count for `web` and `api`.
 - `infra/modules/runtime`: Fargate cluster, ALB, CloudFront, ECR, Cloud Map.
-- `api/Dockerfile`, `web/Dockerfile`: image build for those ECR repos.
+- `cells/node-3tier/api/Dockerfile`, `cells/node-3tier/web/Dockerfile`: image build for repositories `<cell>/api` and `<cell>/web`. `.github/scripts/build-images.sh` is the only image build, and it reads Dockerfiles at `cells/<cell>/<component>/Dockerfile`.
 - `infra/modules/*/variables.tf`: own the defaults for every per-cell knob.
 - `infra/.checkov.yaml`: accepted checkov findings.
 
@@ -58,9 +58,10 @@ Cell `node-3tier`, environment `prod`:
 
 - Cluster `node-3tier-prod`. Services `web` and `api`. Task size 0.25 vCPU / 512 MB. Desired count 2. Spread across the private subnets. Min healthy 100%, max 200%, circuit breaker on.
 - ALB in the public subnets. Default rule to `web`. `/api/*` to `api`. Health checks `/health` and `/api/health`. Security group allows port 80 only from the CloudFront origin-facing prefix list.
-- CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. Public URL is the `cloudfront_domains` output.
+<!-- - CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. Public URL is the `cloudfront_domains` output. -->
+- CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. The `aws_cloudfront_distribution` block in `infra/modules/runtime/cdn.tf` is commented out because this account returns 403 on CreateDistribution until AWS verifies it. `cloudfront_domain_name` is null until that block is uncommented.
 - Web to API is Cloud Map `api.svc.<cell>.internal:3000`, not the ALB. API to Postgres is `db.<cell>.internal:5432`.
-- ECR repos `<cell>/web` and `<cell>/api`, immutable tags. Terraform's first task definition uses tag `bootstrap`. CI registers a new revision per git SHA. The ECS service ignores `task_definition` and `desired_count`, so a later apply does not roll the image or reset the count. An env change in the task definition needs a taint or a CI run to reach the service.
+- ECR repos `<cell>/web` and `<cell>/api`, immutable tags. Each keeps its newest 30 images and expires untagged images after 7 days. Terraform's first task definition uses tag `bootstrap`. CI registers a new revision per git SHA. The ECS service ignores `task_definition` and `desired_count`, so a later apply does not roll the image or reset the count. An env change in the task definition needs a taint or a CI run to reach the service. Repositories are created empty; images arrive only when CI pushes.
 - `DBPASS` comes from the Secrets Manager JSON key `password`.
 
 ## Database
@@ -74,8 +75,8 @@ Host failure: EC2 recover on system status, reboot on instance status. AZ loss i
 AWS Backup selection is tag-based, scoped per cell: tag `Backup = <cell>-<env>-daily`. A shared tag value would make every cell's vault back up every cell's volumes. Nightly `pg_dump` is a systemd timer on the host, 03:30 UTC, into the cell's dump bucket.
 
 ## Verification
-
-Last apply, 2026-12-04, has logging, alerts, billing, account_config, iam, network, and security. NAT was destroyed that day. The Fargate runtime, the database module, and NAT are in the configuration and have not been applied. `terraform validate` passes. checkov passes with the skips in `infra/.checkov.yaml`.
+<!-- `terraform validate` passes. Live ECR repositories are `node-3tier/web` and `node-3tier/api`. Both are empty. `gha-mkdir-foo-deploy` inline policy `deploy` allows `ecr:PutImage` on both. Task definitions `node-3tier-prod-web:1` and `node-3tier-prod-api:1` use tag `bootstrap` in those repositories. A full apply still wants `aws_cloudfront_distribution.this`, which this account cannot create until AWS verifies it, plus `aws_iam_role_policy.deploy_ecs` and `aws_vpc_security_group_ingress_rule.api_to_postgres`. checkov passes with the skips in `infra/.checkov.yaml`. -->
+`terraform validate` passes. Live ECR repositories are `node-3tier/web` and `node-3tier/api`. Both are empty. `gha-mkdir-foo-deploy` inline policy `deploy` allows `ecr:PutImage` on both. Task definitions `node-3tier-prod-web:1` and `node-3tier-prod-api:1` use tag `bootstrap` in those repositories. The CloudFront distribution block is commented out. A full apply still wants `aws_iam_role_policy.deploy_ecs` and `aws_vpc_security_group_ingress_rule.api_to_postgres`. checkov passes with the skips in `infra/.checkov.yaml`.
 
 # TODO / Future Projects
 

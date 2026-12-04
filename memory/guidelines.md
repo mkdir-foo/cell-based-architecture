@@ -4,9 +4,9 @@ description: Toptal screening brief for candidate Sage. Task, requirements, deli
 metadata:
   type: project
 paths:
-  - "README.md"
-  - "api/"
-  - "web/"
+  - "cells/node-3tier/README.md"
+  - "cells/node-3tier/api/"
+  - "cells/node-3tier/web/"
 ---
 
 # Toptal Screening: Sample Project
@@ -15,8 +15,8 @@ Candidate: Sage. Present a client-ready sample project in a live 60-minute inter
 
 ## Files
 
-- `README.md`: upstream app overview, `web <=> api <=> db`.
-- `api/`, `web/`: upstream Node app, base for the system. See [[app-bugs]].
+- `cells/node-3tier/README.md`: cell overview, `web <=> api <=> db`, and the image-build boundary.
+- `cells/node-3tier/api/`, `cells/node-3tier/web/`: upstream Node app, base for the system. See [[app-bugs]].
 - `memory/architecture.md`: stack decisions made against this brief. See [[architecture]].
 - `memory/environment.md`: dev container, git remotes, CI. See [[environment]].
 

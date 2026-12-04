@@ -66,20 +66,27 @@ jobs:
             | docker login --username AWS --password-stdin "$registry"
 
       - name: Build images
+        id: images
         if: steps.ecr.outputs.skip != 'true'
         env:
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          set -eu
-          docker buildx build --push -t "${registry}/${CELL}/web:${IMAGE_TAG}" web
-          docker buildx build --push -t "${registry}/${CELL}/api:${IMAGE_TAG}" api
+          set -euo pipefail
+          components=$(bash .github/scripts/build-images.sh --list "$CELL")
+          bash .github/scripts/build-images.sh "$CELL" "$registry" "$IMAGE_TAG"
+          {
+            echo "components<<cell/components"
+            printf '%s\n' "$components"
+            echo "cell/components"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Roll services
         if: steps.ecr.outputs.skip != 'true'
         env:
           IMAGE_TAG: ${{ github.sha }}
+          COMPONENTS: ${{ steps.images.outputs.components }}
         run: |
-          set -eu
+          set -euo pipefail
           roll() {
             name=$1
             family="${cluster}-${name}"
@@ -95,5 +102,9 @@ jobs:
               --query 'service.deployments[0].id' --output text
           }
 
-          roll web
-          roll api
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            roll "$name"
+          done <<EOF
+          $COMPONENTS
+          EOF
