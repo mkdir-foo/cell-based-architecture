@@ -15,7 +15,7 @@ Application code is not ours (see `CLAUDE.md`): changes are minimal bug fixes an
 
 ## Files
 
-- `api/app.js`: Express API. Still creates a `Pool` per request (upstream design, left alone). DB config from env `DBUSER`, `DB`, `DBPASS`, `DBHOST`, `DBPORT`.
+- `api/app.js`: Express API. Still creates a `Pool` per request (upstream design, left alone). DB config from env `DBUSER`, `DB`, `DBPASS`, `DBHOST`, `DBPORT`. `DBSSL=require` turns on TLS with `rejectUnauthorized: false` because the server cert is self-signed (`CN=postgres.internal`).
   - `GET /api/status`: runs `SELECT now() as time`, responds 200 with `result.rows` (just `[{time}]`). Connect or query failure responds 500 with empty body. The trailing `pool.end()` is upstream and untouched.
   - `GET /api/health`: 200 `ok`. Never touches the DB. Use for API load balancer checks.
 - `web/app.js`: Express + Jade frontend. `GET /health` returns 200 `ok` without calling the API. Error handlers render the `error` view (404 and 500 work).
@@ -33,5 +33,4 @@ Related: [[environment]], [[architecture]].
 
 # TODO / Future Projects
 
-- Load balancer target group health paths: web `/health`, api `/api/health`. Set when runtime is chosen ([[architecture]]).
 - Full test suite: write at the final stage, outside `api/` and `web/` application directories if possible ([[guidelines]]).
