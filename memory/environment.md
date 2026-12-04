@@ -36,15 +36,15 @@ paths:
 Pipeline code must end up in Toptal git (brief requirement, see [[architecture]]).
 
 - `.github/workflows/tests.yml`: reusable tests workflow (`pull_request`, `workflow_dispatch`, `workflow_call`). Self-hosted runner, matrix over `api` and `web`: `npm ci`, `node --check` on every JS file plus `bin/www`, `npm test --if-present`.
-- `.github/workflows/deploy.yml`: GitHub Actions. Runs on push to `main` and manual dispatch. Job `tests` calls `tests.yml`; job `deploy` (self-hosted runner) `needs: tests`. Validate only until the runtime is chosen.
-  - Auth: OIDC via `aws-actions/configure-aws-credentials@v5`, role `arn:aws:iam::133652389253:role/gha-mkdir-foo-deploy`, us-east-1. User supplied the role.
-  - Terraform: `fmt -check`, `init -backend=false`, `validate` in `infra/`. Skipped until `infra/**/*.tf` exists.
+- `.github/workflows/deploy.yml`: GitHub Actions. Runs on push to `main` and manual dispatch. One `deploy` job on the self-hosted runner. Validates Terraform, builds `web` and `api` images, pushes them to ECR, registers a task definition tagged with the git SHA, and rolls both ECS services.
+  - Auth: OIDC via `aws-actions/configure-aws-credentials@v5`, role `arn:aws:iam::575528165388:role/gha-mkdir-foo-deploy`, us-east-1. That role is the one `infra/modules/iam` manages. Trust is `repo:mkdir-foo/toptal-screen:ref:refs/heads/main`.
+  - If the task definition `node-3tier-prod-web` does not exist yet, the push step prints that and exits 0.
+  - Terraform: `fmt -check -recursive`, `init -backend=false`, `validate` in `infra/`. See [[infra]].
 - `api/package-lock.json`, `web/package-lock.json`: generated so `npm ci` is reproducible.
-- Verified: the `node --check` steps pass locally. The workflow has not run on GitHub yet. Syntax check only; no real tests yet (see [[app-bugs]]).
+- Verified: `node --check` passes locally on `api/app.js`. The workflow has not run on GitHub yet. No real tests yet (see [[app-bugs]]).
 
 Related: [[app-bugs]], [[architecture]].
 
 # TODO / Future Projects
 
-- Push and check that the workflow runs on the self-hosted runner and the OIDC role assumes.
-- Add image build + push, Terraform plan/apply, and deploy steps to `deploy.yml` once the runtime is decided ([[architecture]]).
+- Apply `infra/` so the OIDC trust matches `mkdir-foo/toptal-screen`, then push and confirm the workflow assumes `gha-mkdir-foo-deploy` and rolls the services.

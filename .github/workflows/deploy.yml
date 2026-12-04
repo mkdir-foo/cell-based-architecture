@@ -14,14 +14,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # tests:
-  #   uses: ./.github/workflows/tests.yml
-
   deploy:
-    # needs: tests
     runs-on: self-hosted
     env:
       AWS_REGION: us-east-1
+      CELL: node-3tier
+      ENVIRONMENT: prod
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -29,7 +27,7 @@ jobs:
       - name: Configure AWS (OIDC)
         uses: aws-actions/configure-aws-credentials@v5
         with:
-          role-to-assume: arn:aws:iam::133652389253:role/gha-mkdir-foo-deploy
+          role-to-assume: arn:aws:iam::575528165388:role/gha-mkdir-foo-deploy
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Setup Terraform
@@ -44,4 +42,43 @@ jobs:
           terraform init -backend=false
           terraform validate
 
-      # TODO: build/push images and deploy once runtime is decided (see memory/architecture.md).
+      - name: Build images
+        run: |
+          docker build -t web:${{ github.sha }} web
+          docker build -t api:${{ github.sha }} api
+
+      - name: Push and roll
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -eu
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="${account}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          cluster="${CELL}-${ENVIRONMENT}"
+          if ! aws ecs describe-task-definition --task-definition "${cluster}-web" >/dev/null 2>&1; then
+            echo "Task definition ${cluster}-web is absent. Apply infra/ before image rollout."
+            exit 0
+          fi
+          aws ecr get-login-password --region "$AWS_REGION" \
+            | docker login --username AWS --password-stdin "$registry"
+
+          roll() {
+            name=$1
+            family="${cluster}-${name}"
+            repo="${CELL}/${name}"
+            image="${registry}/${repo}:${IMAGE_TAG}"
+            docker tag "${name}:${IMAGE_TAG}" "$image"
+            docker push "$image"
+            td=$(aws ecs describe-task-definition --task-definition "$family" --query taskDefinition)
+            new=$(printf '%s' "$td" | jq --arg image "$image" '
+              .containerDefinitions[0].image = $image
+              | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy)
+              | with_entries(select(.value != null))
+            ')
+            arn=$(aws ecs register-task-definition --cli-input-json "$new" --query 'taskDefinition.taskDefinitionArn' --output text)
+            aws ecs update-service --cluster "$cluster" --service "$name" --task-definition "$arn" \
+              --query 'service.deployments[0].id' --output text
+          }
+
+          roll web
+          roll api
