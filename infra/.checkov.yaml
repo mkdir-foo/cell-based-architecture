@@ -1,0 +1,55 @@
+# Accepted findings (reviewed). Re-run: uvx checkov --config-file .checkov.yaml
+framework: [terraform]
+directory: [.]
+compact: true
+quiet: true
+skip-check:
+  # KMS key policies and SNS/KMS service-principal statements legitimately use Resource "*".
+  - CKV_AWS_109
+  - CKV_AWS_111
+  - CKV_AWS_356
+  # Session/user-scoped read actions (Describe*/List*) have no resource-level support.
+  # Archive/backup buckets: access logging, replication, and event notifications are
+  # out of scope for a scaffold (versioned, KMS-encrypted, lifecycle-managed instead).
+  - CKV_AWS_18
+  - CKV_AWS_144
+  - CKV2_AWS_62
+  # DB password is set once in Terraform; rotation needs a Lambda (TODO).
+  - CKV2_AWS_57
+  # No public DNS name in this account. CloudFront uses its default certificate
+  # (TLS 1.2, but the API only accepts minimum_protocol_version TLSv1 with that
+  # cert). The ALB is an HTTP origin locked to the CloudFront prefix list.
+  # Checkov reads that prefix-list rule as 0.0.0.0/0.
+  - CKV_AWS_2
+  - CKV_AWS_103
+  - CKV_AWS_174
+  - CKV_AWS_260
+  - CKV_AWS_378
+  - CKV2_AWS_20
+  - CKV2_AWS_42
+  # ALB access logs reject a KMS key, so the log bucket is SSE-S3.
+  - CKV_AWS_145
+  # One origin. Geo restriction would block clients; the CDN requirement is to
+  # serve them from the nearest edge. Default root object would hide GET /.
+  # Standard CloudFront logs need an ACL bucket. WAF is a later cost decision.
+  # Deletion protection stays off so the sandbox cell can be destroyed.
+  - CKV_AWS_86
+  - CKV_AWS_150
+  - CKV_AWS_305
+  - CKV_AWS_310
+  - CKV_AWS_374
+  - CKV_AWS_68
+  - CKV2_AWS_28
+  - CKV2_AWS_47
+  # CW agent config is non-secret; the agent fetches plain String parameters.
+  - CKV2_AWS_34
+  # CloudTrail already delivers to CloudWatch Logs + S3; SNS fan-out not needed.
+  - CKV_AWS_252
+  # Session Manager KMS needs per-user key grants; session logs are KMS-encrypted at rest.
+  - CKV_AWS_112
+  # Detector is conditional (enable_guardduty); checkov cannot see count-gating.
+  - CKV2_AWS_3
+  # Backup selection is tag-based (Backup=<cell>-daily); checkov cannot resolve tags to the volume.
+  - CKV2_AWS_9
+  # Not worth pinning AZ identity for a two-AZ scaffold.
+  - CKV_AWS_394
