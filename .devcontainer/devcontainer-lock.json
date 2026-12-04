@@ -10,6 +10,11 @@
       "resolved": "ghcr.io/faangbait/dnf-features/faangbait-skills@sha256:a3a145ff32c065aaa1daf02d27a215a20fb2f26572b2f09860a5a7db521f4c71",
       "integrity": "sha256:a3a145ff32c065aaa1daf02d27a215a20fb2f26572b2f09860a5a7db521f4c71"
     },
+    "ghcr.io/faangbait/dnf-features/grok:1": {
+      "version": "1.0.6",
+      "resolved": "ghcr.io/faangbait/dnf-features/grok@sha256:e3f3781d9995e4e1f65b05e29cfaa19282c4db5dd87dfefd08a5e367f6d37a5e",
+      "integrity": "sha256:e3f3781d9995e4e1f65b05e29cfaa19282c4db5dd87dfefd08a5e367f6d37a5e"
+    },
     "ghcr.io/faangbait/dnf-features/secure-containers:1": {
       "version": "1.0.1",
       "resolved": "ghcr.io/faangbait/dnf-features/secure-containers@sha256:5d94fd05bccfb3845c9041967d9091b346bf29c86023cf9f3e78c0106b47e1cc",
