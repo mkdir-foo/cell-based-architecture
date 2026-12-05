@@ -34,16 +34,16 @@ paths:
 ## Runtime and Data Tier
 
 - Database: one EC2 Postgres in a private data subnet. See [[infra]].
-- Runtime: ECS Fargate. Two services, `web` and `api`, two tasks each, private subnets. ALB is the cell gateway. CloudFront (`PriceClass_All`) is the public door. See [[infra]].
+- Runtime: ECS Fargate. Two services, `web` and `api`, two tasks each, private subnets. ALB is the cell gateway. CloudFront (`PriceClass_All`) is the intended public door. The distribution resource is commented out and is not in the account, so the ALB (prefix-list ingress only) is not reachable from the public internet. See [[infra]].
 - Web calls API at `http://api.svc.<cell>.internal:3000` (`API_HOST`). API calls `db.<cell>.internal` with `DBSSL=require`.
 - Observability: CloudWatch dashboard `<cell>-<env>-runtime` (ALB, ECS, Postgres CPU). ALB and DB alarms publish to the cell SNS topic. Web, API, and Postgres logs are CloudWatch log groups.
 - Backups: AWS Backup daily plus nightly pg_dump to S3.
 - Incident response: TBD. Alerts land on one SNS topic.
-- CDN: CloudFront in `infra/modules/runtime`. Default certificate. No custom domain in this account.
+- CDN: the `aws_cloudfront_distribution` block in `infra/modules/runtime/cdn.tf` is commented out. Managed cache and response-header policy data sources are applied. No distribution exists. No custom domain in this account.
 
 Related: [[environment]], [[app-bugs]].
 
 # TODO / Future Projects
 
 - Architecture diagram for interview.
-- Apply `infra/` (NAT, database, Fargate, IAM trust). Not applied yet.
+- Uncomment the CloudFront distribution after AWS allows CreateDistribution. Until then, leave the ALB closed to the public internet.

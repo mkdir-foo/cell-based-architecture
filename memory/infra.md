@@ -31,7 +31,7 @@ Greenfield. One AWS account (575528165388, an AWS Organizations linked account; 
 ## Per-cell vs Account Singletons
 
 - Per cell: `logging`, `alerts`, `billing`, `network`, `runtime`, `database`.
-- Account singletons: `account_config` (CloudTrail, account archive bucket, SSM prefs, SERVICE anomaly monitor, EventBridge rules targeting the platform topic), `security` (GuardDuty/Config/SecHub are one-per-account), `iam` (one GitHub OIDC provider per account; deploy role gets ECR ARNs, ECS service ARNs, and PassRole flattened across cells). GitHub repo default is `mkdir-foo/toptal-screen`. Role names stay `gha-mkdir-foo-<plan|deploy|apply>`.
+- Account singletons: `account_config` (CloudTrail, account archive bucket, SSM prefs, SERVICE anomaly monitor, EventBridge rules targeting the platform topic), `security` (GuardDuty/Config/SecHub are one-per-account), `iam` (one GitHub OIDC provider per account; deploy role gets ECR ARNs, ECS service ARNs, and PassRole flattened across cells). GitHub repo default is `mkdir-foo@315348116/toptal-screen@1481755547`. Role names stay `gha-mkdir-foo-<plan|deploy|apply>`.
 - Account-wide events (GuardDuty high, root login, AWS Health, cost anomalies) go to a separate platform topic (`module.platform_alerts`, `platform_alert_email`), not to cell topics. Cell topics carry only that cell's alarms, budget and backup notices.
 
 ## Cell Tag and Cost Attribution
@@ -50,7 +50,7 @@ Config delivers to the account archive bucket in `account_config` (`bucket_id` o
 
 Each cell sets its own `network.vpc_cidr`. `var.cells` validation rejects any two cells whose ranges overlap (IPv4 only), so cells stay peerable.
 
-One NAT gateway per cell (`single_nat_gateway` default true) sits in the first public subnet. Private and data route tables default-route to it. Fargate pulls images through it. The DB host reaches SSM, Secrets Manager, CloudWatch, and package repos through it. The NAT that was destroyed on 2026-12-04 is back in the configuration and is not applied yet.
+One NAT gateway per cell (`single_nat_gateway` default true) sits in the first public subnet. Private and data route tables default-route to it. Fargate pulls images through it. The DB host reaches SSM, Secrets Manager, CloudWatch, and package repos through it. Cell `node-3tier` network, runtime, and database are applied in account 575528165388 (`us-east-1`). Cluster `node-3tier-prod` runs `web` and `api` at desired count 2 with running count 2, in two private subnets. Postgres `i-0d5cbb095c56db06f` is running in the data subnet with no public IP. Security group `node-3tier-prod-postgres` allows TCP 5432 only from the API task security group.
 
 ## Runtime
 
@@ -61,12 +61,12 @@ Cell `node-3tier`, environment `prod`:
 <!-- - CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. Public URL is the `cloudfront_domains` output. -->
 - CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. The `aws_cloudfront_distribution` block in `infra/modules/runtime/cdn.tf` is commented out because this account returns 403 on CreateDistribution until AWS verifies it. `cloudfront_domain_name` is null until that block is uncommented.
 - Web to API is Cloud Map `api.svc.<cell>.internal:3000`, not the ALB. API to Postgres is `db.<cell>.internal:5432`.
-- ECR repos `<cell>/web` and `<cell>/api`, immutable tags. Each keeps its newest 30 images and expires untagged images after 7 days. Terraform's first task definition uses tag `bootstrap`. CI registers a new revision per git SHA. The ECS service ignores `task_definition` and `desired_count`, so a later apply does not roll the image or reset the count. An env change in the task definition needs a taint or a CI run to reach the service. Repositories are created empty; images arrive only when CI pushes.
+- ECR repos `<cell>/web` and `<cell>/api`, immutable tags. Each keeps its newest 30 images and expires untagged images after 7 days. Terraform's first task definition uses tag `bootstrap`. CI registers a new revision per git SHA. The ECS service ignores `task_definition` and `desired_count`, so a later apply does not roll the image or reset the count. An env change in the task definition needs a taint or a CI run to reach the service. Both services run the image tag that Deploy pushed for the current `main` SHA.
 - `DBPASS` comes from the Secrets Manager JSON key `password`.
 
 ## Database
 
-One `t4g.small` in `data_subnet_ids[0]`. Terraform writes the initial password (`random_password`, no symbols) into Secrets Manager. The host reads it on first boot. `secret_string` is `ignore_changes`. The value is in Terraform state; the state bucket is encrypted.
+One `t4g.small` in `data_subnet_ids[0]`. Terraform writes the initial password (`random_password`, no symbols) into Secrets Manager. The host reads it on first boot. `secret_string` is `ignore_changes`. The database module is applied. Secret `node-3tier/db/app` is active. The state bucket is encrypted. `user_data` is `ignore_changes`, so a bootstrap edit does not replace the instance. Bootstrap chowns `server.key` to `postgres` before PostgreSQL starts, and it creates the `app` role and `app` database when they are missing. The live host is running PostgreSQL, the CloudWatch agent, and the `pg-backup` timer.
 
 Host failure: EC2 recover on system status, reboot on instance status. AZ loss is a restore from the daily backup.
 
@@ -75,10 +75,10 @@ Host failure: EC2 recover on system status, reboot on instance status. AZ loss i
 AWS Backup selection is tag-based, scoped per cell: tag `Backup = <cell>-<env>-daily`. A shared tag value would make every cell's vault back up every cell's volumes. Nightly `pg_dump` is a systemd timer on the host, 03:30 UTC, into the cell's dump bucket.
 
 ## Verification
-<!-- `terraform validate` passes. Live ECR repositories are `node-3tier/web` and `node-3tier/api`. Both are empty. `gha-mkdir-foo-deploy` inline policy `deploy` allows `ecr:PutImage` on both. Task definitions `node-3tier-prod-web:1` and `node-3tier-prod-api:1` use tag `bootstrap` in those repositories. A full apply still wants `aws_cloudfront_distribution.this`, which this account cannot create until AWS verifies it, plus `aws_iam_role_policy.deploy_ecs` and `aws_vpc_security_group_ingress_rule.api_to_postgres`. checkov passes with the skips in `infra/.checkov.yaml`. -->
-`terraform validate` passes. Live ECR repositories are `node-3tier/web` and `node-3tier/api`. Both are empty. `gha-mkdir-foo-deploy` inline policy `deploy` allows `ecr:PutImage` on both. Task definitions `node-3tier-prod-web:1` and `node-3tier-prod-api:1` use tag `bootstrap` in those repositories. The CloudFront distribution block is commented out. A full apply still wants `aws_iam_role_policy.deploy_ecs` and `aws_vpc_security_group_ingress_rule.api_to_postgres`. checkov passes with the skips in `infra/.checkov.yaml`.
+
+`terraform validate` and checkov pass. `module.network["node-3tier"]`, `module.runtime["node-3tier"]`, `module.database["node-3tier"]`, `aws_vpc_security_group_ingress_rule.api_to_postgres["node-3tier"]`, and the `gha-mkdir-foo-deploy` policies are in remote state. There is no `aws_cloudfront_distribution` resource in state, and `aws cloudfront list-distributions` returns null. Log groups `/node-3tier-prod/web`, `/node-3tier-prod/api`, and `/node-3tier-prod/db` each have at least one stream. Dashboard `node-3tier-prod-runtime` charts ALB request count, target response time, ECS CPU, ECS memory, and Postgres CPU. Backup plan `node-3tier-prod-daily` (`cron(0 5 * * ? *)`) selects tag `Backup=node-3tier-prod-daily`, and the Postgres data volume carries that tag. Dump bucket `node-3tier-prod-db-dumps-575528165388-us-east-1` exists. The host userdata schedules `pg_dump` at 03:30 UTC. `prevent_destroy` remains on `aws_ebs_volume.data`. Do not attach `alias/node-3tier-prod-db` to CMK `293ed9dd-8166-4705-9966-905401222d4c`; that key was pending deletion and is not the live database key.
 
 # TODO / Future Projects
 
-- Apply the stack. Push images after the task definitions exist (`.github/workflows/deploy.yml` exits 0 with a message until `${cell}-${env}-web` exists).
+- Uncomment `aws_cloudfront_distribution.this` only after CreateDistribution succeeds on this account. Do not open the ALB to the public internet while it is commented out.
 - Activate `Cell` as a cost-allocation tag in the management account (133652389253) once it appears there (up to 24h after first tagged resource). Outside this stack; needs payer-account access.
