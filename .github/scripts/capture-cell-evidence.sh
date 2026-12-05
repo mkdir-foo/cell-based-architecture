@@ -110,16 +110,52 @@ section() {
       || echo "no pg_dump markers in user data"
   fi
 
+  section "database host ship"
+  # User-data starts the agent only after Postgres setup. If that never finished,
+  # install and start the agent here so the db log group gets a stream.
+  if [ -n "${iid:-}" ] && [ "$iid" != "None" ]; then
+    param="/${name%-prod}/db/amazon-cloudwatch-agent"
+    params=$(jq -n --arg param "$param" '{commands: [
+      "set +e",
+      "echo == cloud-init",
+      "cloud-init status",
+      "echo == bootstrap-log",
+      "tail -n 80 /var/log/db-bootstrap.log",
+      "if [ ! -x /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then dnf install -y amazon-cloudwatch-agent; fi",
+      "echo == fetch-config",
+      ("/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c ssm:" + $param),
+      "echo agent-refresh >> /var/log/db-bootstrap.log",
+      "systemctl is-active amazon-cloudwatch-agent",
+      "systemctl is-active postgresql",
+      "echo DIAG_DONE"
+    ]}')
+    cmd=$(aws ssm send-command --instance-ids "$iid" --document-name AWS-RunShellScript \
+      --comment "start db cloudwatch agent" --parameters "$params" \
+      --query 'Command.CommandId' --output text)
+    echo "ssm_command=$cmd"
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+      st=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$iid" --query Status --output text 2>/dev/null || echo Pending)
+      echo "ssm_status=$st"
+      if [ "$st" = "Success" ] || [ "$st" = "Failed" ] || [ "$st" = "Cancelled" ] || [ "$st" = "TimedOut" ]; then
+        aws ssm get-command-invocation --command-id "$cmd" --instance-id "$iid" --output json \
+          --query '{Status:Status,Stdout:StandardOutputContent,Stderr:StandardErrorContent}'
+        break
+      fi
+      sleep 5
+    done
+    echo "-- console tail"
+    aws ec2 get-console-output --instance-id "$iid" --latest --output text 2>/dev/null | tail -n 40 || echo "no console output"
+  fi
+
   section "log groups and streams"
-  # The database host installs Postgres before the CloudWatch agent starts.
   db_group="/${name}/db"
-  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for _ in 1 2 3 4 5 6; do
     count=$(aws logs describe-log-streams --log-group-name "$db_group" --query 'length(logStreams)' --output text 2>/dev/null || echo 0)
     echo "db log streams so far: ${count}"
     if [ "$count" != "0" ] && [ "$count" != "None" ] && [ -n "$count" ]; then
       break
     fi
-    sleep 30
+    sleep 10
   done
   for tier in web api db; do
     group="/${name}/${tier}"
