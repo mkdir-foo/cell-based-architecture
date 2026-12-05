@@ -83,8 +83,10 @@ chown -R postgres:postgres "$PGDATA/conf.d" "$PGDATA/pg_hba.conf"
 systemctl enable --now postgresql
 systemctl reload postgresql
 
-if [ "$first_init" = 1 ]; then
-  echo "== app role and database"
+echo "== app role and database"
+# first_init is not enough: a failed start used to exit before this ran,
+# after PG_VERSION already existed, so a retry skipped the role.
+if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | grep -q 1; then
   pw=""
   for _ in $(seq 1 30); do
     if secret_json="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query SecretString --output text 2>/dev/null)"; then
@@ -94,11 +96,21 @@ if [ "$first_init" = 1 ]; then
     sleep 2
   done
   [ -n "$pw" ] || { echo "secret $SECRET_ID has no password" >&2; exit 1; }
-  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v pw="$pw" -v u="$DB_USER" -v d="$DB_NAME" <<'SQL'
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v pw="$pw" -v u="$DB_USER" <<'SQL' >/dev/null
 CREATE ROLE :"u" LOGIN PASSWORD :'pw';
-CREATE DATABASE :"d" OWNER :"u";
 SQL
   unset pw secret_json
+  echo "created ${DB_USER}"
+else
+  echo "role ${DB_USER} already exists"
+fi
+if ! runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v u="$DB_USER" -v d="$DB_NAME" <<'SQL' >/dev/null
+CREATE DATABASE :"d" OWNER :"u";
+SQL
+  echo "created ${DB_NAME}"
+else
+  echo "database ${DB_NAME} already exists"
 fi
 
 echo "== cloudwatch agent"

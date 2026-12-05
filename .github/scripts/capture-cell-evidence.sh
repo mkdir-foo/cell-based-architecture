@@ -115,27 +115,78 @@ section() {
   # install and start the agent here so the db log group gets a stream.
   if [ -n "${iid:-}" ] && [ "$iid" != "None" ]; then
     param="/${name%-prod}/db/amazon-cloudwatch-agent"
-    params=$(jq -n --arg param "$param" '{commands: [
-      "set +e",
-      "echo == cloud-init",
-      "cloud-init status",
-      "chown postgres:postgres /var/lib/pgsql/data/server.key /var/lib/pgsql/data/server.crt",
-      "chmod 0600 /var/lib/pgsql/data/server.key",
-      "restorecon -v /var/lib/pgsql/data/server.key /var/lib/pgsql/data/server.crt || true",
-      "systemctl restart postgresql",
-      "systemctl is-active postgresql",
-      "journalctl -u postgresql -n 30 --no-pager",
-      "if [ ! -x /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then dnf install -y amazon-cloudwatch-agent; fi",
-      ("/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c ssm:" + $param),
-      "cat > /etc/systemd/system/pg-backup.service <<\"UNIT\"\n[Unit]\nDescription=Nightly pg_dump to S3\nAfter=postgresql.service\n\n[Service]\nType=oneshot\nExecStart=/usr/local/bin/pg-backup.sh\nUNIT",
-      "cat > /etc/systemd/system/pg-backup.timer <<\"UNIT\"\n[Unit]\nDescription=Nightly pg_dump to S3\n\n[Timer]\nOnCalendar=*-*-* 03:30:00 UTC\nPersistent=true\nRandomizedDelaySec=600\n\n[Install]\nWantedBy=timers.target\nUNIT",
-      "systemctl daemon-reload",
-      "systemctl enable --now pg-backup.timer",
-      "systemctl is-active pg-backup.timer",
-      "echo agent-refresh >> /var/log/db-bootstrap.log",
-      "systemctl is-active amazon-cloudwatch-agent",
-      "echo DIAG_DONE"
-    ]}')
+    # Quoted heredoc: '${DB_USER}' must survive until the host shell runs.
+    # A single-quoted jq program ends at the first of those quotes.
+    remote=$(cat <<'REMOTE'
+set +e
+echo == cloud-init
+cloud-init status
+chown postgres:postgres /var/lib/pgsql/data/server.key /var/lib/pgsql/data/server.crt
+chmod 0600 /var/lib/pgsql/data/server.key
+restorecon -v /var/lib/pgsql/data/server.key /var/lib/pgsql/data/server.crt || true
+systemctl restart postgresql
+systemctl is-active postgresql
+journalctl -u postgresql -n 15 --no-pager
+set -a
+. /etc/db-bootstrap.env
+set +a
+role=$(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='${DB_USER}'" | tr -d '[:space:]')
+echo role_exists=${role:-0}
+if [ "${role:-0}" != 1 ]; then
+  pw=$(aws secretsmanager get-secret-value --secret-id "$SECRET_ID" --query SecretString --output text | jq -r .password)
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v pw="$pw" -v u="$DB_USER" >/dev/null 2>&1 <<'SQL'
+CREATE ROLE :"u" LOGIN PASSWORD :'pw';
+SQL
+  rc=$?
+  unset pw
+  if [ "$rc" -eq 0 ]; then echo role_created=1; else echo role_created=0; fi
+else
+  echo role_created=0
+fi
+db=$(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | tr -d '[:space:]')
+if [ "${db:-0}" != 1 ]; then
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -v u="$DB_USER" -v d="$DB_NAME" >/dev/null 2>&1 <<'SQL'
+CREATE DATABASE :"d" OWNER :"u";
+SQL
+  echo db_create_rc=$?
+fi
+db=$(runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | tr -d '[:space:]')
+echo db_exists=${db:-0}
+if [ ! -x /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl ]; then
+  dnf install -y amazon-cloudwatch-agent
+fi
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c ssm:__CW_PARAM__
+cat > /etc/systemd/system/pg-backup.service <<'UNIT'
+[Unit]
+Description=Nightly pg_dump to S3
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pg-backup.sh
+UNIT
+cat > /etc/systemd/system/pg-backup.timer <<'UNIT'
+[Unit]
+Description=Nightly pg_dump to S3
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now pg-backup.timer
+systemctl is-active pg-backup.timer
+echo agent-refresh >> /var/log/db-bootstrap.log
+systemctl is-active amazon-cloudwatch-agent
+echo DIAG_DONE
+REMOTE
+)
+    remote=${remote//__CW_PARAM__/$param}
+    params=$(jq -n --arg script "$remote" '{commands: [$script]}')
     cmd=$(aws ssm send-command --instance-ids "$iid" --document-name AWS-RunShellScript \
       --comment "start db cloudwatch agent" --parameters "$params" \
       --query 'Command.CommandId' --output text)
