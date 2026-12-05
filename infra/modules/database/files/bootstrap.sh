@@ -42,8 +42,11 @@ grep -q "^include_dir = 'conf.d'" "$PGDATA/postgresql.conf" || echo "include_dir
 if [ ! -f "$PGDATA/server.crt" ]; then
   openssl req -new -x509 -days 3650 -nodes -subj "/CN=postgres.internal" \
     -keyout "$PGDATA/server.key" -out "$PGDATA/server.crt"
-  chmod 0600 "$PGDATA/server.key"
 fi
+# Postgres refuses a server key that is not owned by the database user.
+chown postgres:postgres "$PGDATA/server.key" "$PGDATA/server.crt"
+chmod 0600 "$PGDATA/server.key"
+restorecon -v "$PGDATA/server.key" "$PGDATA/server.crt" || true
 
 cat > "$PGDATA/conf.d/10-app.conf" <<CONF
 listen_addresses = '*'

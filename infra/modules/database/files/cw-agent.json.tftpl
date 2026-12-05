@@ -20,21 +20,18 @@
             "file_path": "${data_path}/data/log/postgresql-*.log",
             "log_group_name": "${log_group}",
             "log_stream_name": "{instance_id}/postgresql",
-            "initial_position": "start_of_file",
             "timestamp_format": "%Y-%m-%d %H:%M:%S",
             "multi_line_start_pattern": "^\\d{4}-\\d{2}-\\d{2} "
           },
           {
             "file_path": "/var/log/db-bootstrap.log",
             "log_group_name": "${log_group}",
-            "log_stream_name": "{instance_id}/bootstrap",
-            "initial_position": "start_of_file"
+            "log_stream_name": "{instance_id}/bootstrap"
           },
           {
             "file_path": "/var/log/pg-backup.log",
             "log_group_name": "${log_group}",
-            "log_stream_name": "{instance_id}/pg-backup",
-            "initial_position": "start_of_file"
+            "log_stream_name": "{instance_id}/pg-backup"
           }
         ]
       }
