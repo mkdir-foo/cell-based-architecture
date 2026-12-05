@@ -20,11 +20,13 @@ variable "cells" {
       single_nat_gateway = optional(bool)
     })
     runtime = optional(object({
-      repositories  = optional(set(string))
-      desired_count = optional(number)
-      cpu           = optional(number)
-      memory        = optional(number)
-      image_tag     = optional(string)
+      repositories       = optional(set(string))
+      desired_count      = optional(number)
+      max_count          = optional(number)
+      cpu_target_percent = optional(number)
+      cpu                = optional(number)
+      memory             = optional(number)
+      image_tag          = optional(string)
     }), {})
     database = optional(object({
       instance_type         = optional(string)

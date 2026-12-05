@@ -143,6 +143,73 @@ resource "aws_cloudwatch_dashboard" "runtime" {
           ]
         }
       },
+      {
+        type   = "metric"
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Postgres memory and disk used (%)"
+          region = local.region
+          view   = "timeSeries"
+          period = 300
+          yAxis  = { left = { min = 0, max = 100 } }
+          metrics = [
+            ["CWAgent", "mem_used_percent", "InstanceId", var.db_instance_id, { stat = "Average", label = "memory" }],
+            [{ expression = "SEARCH('{CWAgent,InstanceId,fstype,path} MetricName=\"disk_used_percent\" InstanceId=\"${var.db_instance_id}\"', 'Maximum', 300)", id = "disk", label = "disk" }],
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Response time by tier (p90)"
+          region = local.region
+          view   = "timeSeries"
+          period = 60
+          stat   = "p90"
+          metrics = [
+            ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", aws_lb.this.arn_suffix, "TargetGroup", aws_lb_target_group.web.arn_suffix, { label = "web" }],
+            ["...", aws_lb_target_group.api.arn_suffix, { label = "api" }],
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Healthy targets and running tasks"
+          region = local.region
+          view   = "timeSeries"
+          period = 60
+          stat   = "Minimum"
+          metrics = [
+            ["AWS/ApplicationELB", "HealthyHostCount", "LoadBalancer", aws_lb.this.arn_suffix, "TargetGroup", aws_lb_target_group.web.arn_suffix, { label = "web healthy" }],
+            ["...", aws_lb_target_group.api.arn_suffix, { label = "api healthy" }],
+            ["ECS/ContainerInsights", "RunningTaskCount", "ClusterName", aws_ecs_cluster.this.name, "ServiceName", aws_ecs_service.web.name, { label = "web running" }],
+            ["...", aws_ecs_service.api.name, { label = "api running" }],
+          ]
+        }
+      },
+      {
+        type   = "metric"
+        width  = 12
+        height = 6
+        properties = {
+          title  = "Errors by source"
+          region = local.region
+          view   = "timeSeries"
+          period = 300
+          stat   = "Sum"
+          metrics = [
+            ["AWS/ApplicationELB", "HTTPCode_ELB_5XX_Count", "LoadBalancer", aws_lb.this.arn_suffix, { label = "ALB 5xx" }],
+            [".", "HTTPCode_Target_4XX_Count", ".", ".", { label = "target 4xx" }],
+            ["${var.project}/Database", "PostgresErrors", { label = "Postgres errors" }],
+          ]
+        }
+      },
     ]
   })
 }

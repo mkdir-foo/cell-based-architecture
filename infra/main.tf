@@ -125,6 +125,8 @@ module "runtime" {
   db_instance_id     = module.database[each.key].instance_id
   repositories       = each.value.runtime.repositories
   desired_count      = each.value.runtime.desired_count
+  max_count          = each.value.runtime.max_count
+  cpu_target_percent = each.value.runtime.cpu_target_percent
   cpu                = each.value.runtime.cpu
   memory             = each.value.runtime.memory
   image_tag          = each.value.runtime.image_tag

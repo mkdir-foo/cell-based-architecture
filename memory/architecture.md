@@ -36,8 +36,9 @@ paths:
 - Database: one EC2 Postgres in a private data subnet. See [[infra]].
 - Runtime: ECS Fargate. Two services, `web` and `api`, two tasks each, private subnets. ALB is the cell gateway. CloudFront (`PriceClass_All`) is the intended public door. The distribution resource is commented out and is not in the account, so the ALB (prefix-list ingress only) is not reachable from the public internet. See [[infra]].
 - Web calls API at `http://api.svc.<cell>.internal:3000` (`API_HOST`). API calls `db.<cell>.internal` with `DBSSL=require`.
-- Observability: CloudWatch dashboard `<cell>-<env>-runtime` (ALB, ECS, Postgres CPU). ALB and DB alarms publish to the cell SNS topic. Web, API, and Postgres logs are CloudWatch log groups.
-- Backups: AWS Backup daily plus nightly pg_dump to S3.
+- Scaling: ECS target tracking on CPU, 2 to 6 tasks per service.
+- Observability: CloudWatch dashboard `<cell>-<env>-runtime` (ALB per tier, ECS, task counts, Postgres CPU/memory/disk, error sources). Saved Logs Insights queries per cell. ALB and DB alarms publish to the cell SNS topic. Web, API, and Postgres logs are CloudWatch log groups.
+- Backups: AWS Backup daily plus nightly pg_dump to S3, missed-dump alarm, `backup-db.sh` and `restore-db.sh`.
 - Incident response: TBD. Alerts land on one SNS topic.
 - CDN: the `aws_cloudfront_distribution` block in `infra/modules/runtime/cdn.tf` is commented out. Managed cache and response-header policy data sources are applied. No distribution exists. No custom domain in this account.
 
@@ -46,4 +47,7 @@ Related: [[environment]], [[app-bugs]].
 # TODO / Future Projects
 
 - Architecture diagram for interview.
+- Test suite and a tests gate before deploy (`tests.yml` is commented out; tests are not written until instructed).
+- Web and API are not reachable from the Internet until CloudFront exists; the ALB admits only the CloudFront prefix list.
+- Single NAT gateway and single-AZ Postgres: AZ loss of the DB is a restore, not a failover.
 - Uncomment the CloudFront distribution after AWS allows CreateDistribution. Until then, leave the ALB closed to the public internet.
