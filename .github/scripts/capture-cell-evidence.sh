@@ -61,10 +61,13 @@ section() {
   fi
 
   section "world ingress on 5432"
-  aws ec2 describe-security-group-rules \
-    --filters "Name=ip-protocol,Values=tcp" \
-    --query "SecurityGroupRules[?IsEgress==\`false\` && FromPort==\`5432\` && (CidrIpv4==\`0.0.0.0/0\` || CidrIpv6==\`::/0\`)]" \
-    --output json
+  if [ -n "${sgids:-}" ] && [ "$sgids" != "None" ]; then
+    # shellcheck disable=SC2086
+    aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$(echo $sgids | tr ' ' ',')" --output json \
+      --query 'SecurityGroupRules[?IsEgress==`false` && FromPort==`5432` && (CidrIpv4==`0.0.0.0/0` || CidrIpv6==`::/0`)]'
+  else
+    echo "no database security group to check"
+  fi
 
   section "alarms"
   aws cloudwatch describe-alarms \
