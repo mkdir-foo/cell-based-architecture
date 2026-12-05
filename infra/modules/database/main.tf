@@ -169,6 +169,13 @@ data "aws_iam_policy_document" "db" {
     resources = ["${aws_s3_bucket.dumps.arn}/pg_dump/*"]
   }
 
+  # infra/scripts/restore-db.sh pulls a dump back onto the host.
+  statement {
+    sid       = "ReadDumps"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.dumps.arn}/pg_dump/*"]
+  }
+
   statement {
     sid       = "ListDumps"
     actions   = ["s3:ListBucket"]

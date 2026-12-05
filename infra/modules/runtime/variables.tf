@@ -115,6 +115,25 @@ variable "desired_count" {
   }
 }
 
+variable "max_count" {
+  description = "Autoscaling ceiling, tasks per service."
+  type        = number
+  default     = 6
+  nullable    = false
+
+  validation {
+    condition     = var.max_count >= var.desired_count
+    error_message = "max_count must be at least desired_count."
+  }
+}
+
+variable "cpu_target_percent" {
+  description = "Average service CPU that target tracking holds."
+  type        = number
+  default     = 60
+  nullable    = false
+}
+
 variable "cpu" {
   description = "Fargate CPU units for each task."
   type        = number

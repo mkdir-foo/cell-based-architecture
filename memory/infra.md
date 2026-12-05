@@ -16,7 +16,13 @@ Greenfield. One AWS account (575528165388, an AWS Organizations linked account; 
 - `infra/variables.tf`: `var.cells` (per-cell config, with the VPC overlap validation) plus account-wide knobs (`environment`, `region`, `account_log_retention_days`, `enable_guardduty/config/securityhub`).
 - `infra/main.tf`: module wiring and `local.cell_tags`. Per-cell modules use `for_each = var.cells`. `database` does not take the api security group; `aws_vpc_security_group_ingress_rule.api_to_postgres` in the root attaches it, because `runtime` reads the DB secret.
 - `infra/outputs.tf`: per-cell outputs as maps keyed by cell name (CloudFront domain, ALB, ECS cluster, ECR, DB).
-- `infra/scripts/start.sh`, `stop.sh`, `scale.sh`: set ECS desired count for `web` and `api`.
+- `infra/scripts/start.sh`, `stop.sh`, `scale.sh`: set ECS desired count for `web` and `api` and move the autoscaling floor to that count (ceiling `MAX_COUNT`, default 6; 0 pins the ceiling to 0 so target tracking cannot restart a stopped service).
+- `infra/scripts/backup-db.sh`: runs `pg-backup.service` on the host via SSM, then starts an AWS Backup job for the data volume.
+- `infra/scripts/restore-db.sh`: `pg_restore` of a dump on the host via SSM. Default target is scratch DB `<db>_restore`; the live DB needs `RESTORE_LIVE=yes`.
+- `infra/scripts/db-host.sh`: sourced helper; finds the running `<cell>-<env>-postgres` instance and runs a script on it through SSM Run Command.
+- `infra/modules/runtime/autoscaling.tf`: CPU target tracking (`cpu_target_percent`, default 60) for `web` and `api`, floor `desired_count`, ceiling `max_count` (default 6).
+- `infra/modules/logging/queries.tf`: saved Logs Insights queries `<cell>-<env>/{errors-all-tiers,web-requests,api-errors,postgres-slow-and-errors,backups}`.
+- `infra/README.md`: operator runbook for the scripts and where to find dashboard, logs, alarms, backups.
 - `infra/modules/runtime`: Fargate cluster, ALB, CloudFront, ECR, Cloud Map.
 - `cells/node-3tier/api/Dockerfile`, `cells/node-3tier/web/Dockerfile`: image build for repositories `<cell>/api` and `<cell>/web`. `.github/scripts/build-images.sh` is the only image build, and it reads Dockerfiles at `cells/<cell>/<component>/Dockerfile`.
 - `infra/modules/*/variables.tf`: own the defaults for every per-cell knob.
@@ -56,7 +62,7 @@ One NAT gateway per cell (`single_nat_gateway` default true) sits in the first p
 
 Cell `node-3tier`, environment `prod`:
 
-- Cluster `node-3tier-prod`. Services `web` and `api`. Task size 0.25 vCPU / 512 MB. Desired count 2. Spread across the private subnets. Min healthy 100%, max 200%, circuit breaker on.
+- Cluster `node-3tier-prod`. Services `web` and `api`. Task size 0.25 vCPU / 512 MB. Desired count 2, autoscaling 2 to 6 on 60% average CPU. The next apply resets floor and ceiling that `scale.sh` moved. Spread across the private subnets. Min healthy 100%, max 200%, circuit breaker on.
 - ALB in the public subnets. Default rule to `web`. `/api/*` to `api`. Health checks `/health` and `/api/health`. Security group allows port 80 only from the CloudFront origin-facing prefix list.
 <!-- - CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. Public URL is the `cloudfront_domains` output. -->
 - CloudFront price class All, viewer redirect to HTTPS, default certificate. `/stylesheets/*` and `/images/*` cached. HTML and `/api/*` not cached. The `aws_cloudfront_distribution` block in `infra/modules/runtime/cdn.tf` is commented out because this account returns 403 on CreateDistribution until AWS verifies it. `cloudfront_domain_name` is null until that block is uncommented.
@@ -72,11 +78,11 @@ Host failure: EC2 recover on system status, reboot on instance status. AZ loss i
 
 ## Database Backups
 
-AWS Backup selection is tag-based, scoped per cell: tag `Backup = <cell>-<env>-daily`. A shared tag value would make every cell's vault back up every cell's volumes. Nightly `pg_dump` is a systemd timer on the host, 03:30 UTC, into the cell's dump bucket.
+AWS Backup selection is tag-based, scoped per cell: tag `Backup = <cell>-<env>-daily`. A shared tag value would make every cell's vault back up every cell's volumes. Nightly `pg_dump` is a systemd timer on the host, 03:30 UTC, into the cell's dump bucket. The host role can put, get, and list `pg_dump/*`. A log metric filter counts `dump uploaded` lines (`<project>/Database PgDumpUploaded`); alarm `<cell>-<env>-pg-dump-missing` fires after 26 hourly periods without one (missing data is breaching).
 
 ## Verification
 
-`terraform validate` and checkov pass. `module.network["node-3tier"]`, `module.runtime["node-3tier"]`, `module.database["node-3tier"]`, `aws_vpc_security_group_ingress_rule.api_to_postgres["node-3tier"]`, and the `gha-mkdir-foo-deploy` policies are in remote state. There is no `aws_cloudfront_distribution` resource in state, and `aws cloudfront list-distributions` returns null. Log groups `/node-3tier-prod/web`, `/node-3tier-prod/api`, and `/node-3tier-prod/db` each have at least one stream. Dashboard `node-3tier-prod-runtime` charts ALB request count, target response time, ECS CPU, ECS memory, and Postgres CPU. Backup plan `node-3tier-prod-daily` (`cron(0 5 * * ? *)`) selects tag `Backup=node-3tier-prod-daily`, and the Postgres data volume carries that tag. Dump bucket `node-3tier-prod-db-dumps-575528165388-us-east-1` exists. The host userdata schedules `pg_dump` at 03:30 UTC. `prevent_destroy` remains on `aws_ebs_volume.data`. Do not attach `alias/node-3tier-prod-db` to CMK `293ed9dd-8166-4705-9966-905401222d4c`; that key was pending deletion and is not the live database key.
+`terraform validate` and checkov pass. `module.network["node-3tier"]`, `module.runtime["node-3tier"]`, `module.database["node-3tier"]`, `aws_vpc_security_group_ingress_rule.api_to_postgres["node-3tier"]`, and the `gha-mkdir-foo-deploy` policies are in remote state. There is no `aws_cloudfront_distribution` resource in state, and `aws cloudfront list-distributions` returns null. Log groups `/node-3tier-prod/web`, `/node-3tier-prod/api`, and `/node-3tier-prod/db` each have at least one stream. Dashboard `node-3tier-prod-runtime` charts ALB request count, target response time, ECS CPU, ECS memory, Postgres CPU, Postgres memory and disk (CWAgent; disk via a SEARCH expression), p90 response time per target group, healthy targets and running tasks, and errors by source (ALB 5xx, target 4xx, `PostgresErrors`). Backup plan `node-3tier-prod-daily` (`cron(0 5 * * ? *)`) selects tag `Backup=node-3tier-prod-daily`, and the Postgres data volume carries that tag. Dump bucket `node-3tier-prod-db-dumps-575528165388-us-east-1` exists. The host userdata schedules `pg_dump` at 03:30 UTC. `prevent_destroy` remains on `aws_ebs_volume.data`. Verified 2026-12-05: a one-off Fargate task in the web security group got `200` from `api.svc.node-3tier.internal:3000/api/status` (Postgres `now()`) and `200` from the web page; an on-demand AWS Backup job of the data volume COMPLETED; `backup-db.sh` and `restore-db.sh node-3tier latest` succeeded (the app database has 0 user tables, so the drill proves the path, not data volume); `scale.sh` moved the floor 2 to 3 and back; `terraform plan` shows no changes after apply. Do not attach `alias/node-3tier-prod-db` to CMK `293ed9dd-8166-4705-9966-905401222d4c`; that key was pending deletion and is not the live database key.
 
 # TODO / Future Projects
 

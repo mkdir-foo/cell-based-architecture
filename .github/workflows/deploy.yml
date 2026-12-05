@@ -100,11 +100,34 @@ jobs:
             arn=$(aws ecs register-task-definition --cli-input-json "$new" --query 'taskDefinition.taskDefinitionArn' --output text)
             aws ecs update-service --cluster "$cluster" --service "$name" --task-definition "$arn" \
               --query 'service.deployments[0].id' --output text
+            echo "$name $arn" >> "$RUNNER_TEMP/rolled"
           }
 
+          : > "$RUNNER_TEMP/rolled"
           while IFS= read -r name; do
             [ -n "$name" ] || continue
             roll "$name"
           done <<EOF
           $COMPONENTS
           EOF
+
+      # A failed revision trips the circuit breaker, which rolls back and also
+      # ends stable. So after the wait, the PRIMARY deployment must be the
+      # revision this run registered, with rollout COMPLETED.
+      - name: Wait for rollout
+        if: steps.ecr.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          services=$(cut -d' ' -f1 "$RUNNER_TEMP/rolled" | xargs)
+          [ -n "$services" ] || exit 0
+          # shellcheck disable=SC2086
+          aws ecs wait services-stable --cluster "$cluster" --services $services
+          while read -r name want; do
+            read -r got state <<<"$(aws ecs describe-services --cluster "$cluster" --services "$name" \
+              --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition,rolloutState]' --output text)"
+            echo "$name primary=$got rollout=$state"
+            if [ "$got" != "$want" ] || [ "$state" != COMPLETED ]; then
+              echo "::error::$name did not roll to $want"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/rolled"

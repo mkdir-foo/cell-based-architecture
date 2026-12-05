@@ -126,6 +126,41 @@ resource "aws_cloudwatch_metric_alarm" "memory" {
   tags = var.tags
 }
 
+# pg-backup.sh logs "dump uploaded" after both files reach S3, and the
+# CloudWatch agent ships that line. No such line for 26 hours means the timer,
+# the dump, or the upload failed.
+resource "aws_cloudwatch_log_metric_filter" "pg_dump_uploaded" {
+  name           = "${var.name}-pg-dump-uploaded"
+  log_group_name = var.log_group_name
+  pattern        = "\"dump uploaded\""
+
+  metric_transformation {
+    name      = "PgDumpUploaded"
+    namespace = "${var.project}/Database"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "pg_dump_missing" {
+  alarm_name          = "${var.name}-pg-dump-missing"
+  alarm_description   = "No nightly pg_dump reached S3 in 26 hours"
+  namespace           = "${var.project}/Database"
+  metric_name         = "PgDumpUploaded"
+  statistic           = "Sum"
+  comparison_operator = "LessThanThreshold"
+  threshold           = 1
+  period              = 3600
+  evaluation_periods  = 26
+  treat_missing_data  = "breaching"
+
+  alarm_actions = [var.alert_topic_arn]
+  ok_actions    = [var.alert_topic_arn]
+
+  depends_on = [aws_cloudwatch_log_metric_filter.pg_dump_uploaded]
+
+  tags = var.tags
+}
+
 # Postgres ERROR/FATAL/PANIC lines, from the centralized log group.
 resource "aws_cloudwatch_log_metric_filter" "pg_errors" {
   name           = "${var.name}-postgres-errors"

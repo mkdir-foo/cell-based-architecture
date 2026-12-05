@@ -32,16 +32,16 @@ Design a continuous delivery architecture for a scalable and secure 3-tier Node 
 
 ## Requirements
 
-- [] Create resources for all tiers.
-- [] Provision the whole architecture via an infrastructure-as-code tool.
-- [] Handle server (instance) failures.
-- [] Update components without downtime.
-- [] Fully automate deployment of new code.
-- [] Back up the database and any mutable storage at least daily.
-- [] Make all relevant logs for all tiers easily accessible. Logs on hosts do not count.
-- [] Deploy on one major cloud: AWS, Google Cloud, Azure, DigitalOcean, or RackSpace.
-- [] Present historical metrics to spot and debug bottlenecks.
-- [] Implement a CDN for content distribution by client location.
+- [8/10] Create resources for all tiers.
+- [9/10] Provision the whole architecture via an infrastructure-as-code tool.
+- [7/10] Handle server (instance) failures.
+- [8/10] Update components without downtime.
+- [7/10] Fully automate deployment of new code.
+- [9/10] Back up the database and any mutable storage at least daily.
+- [8/10] Make all relevant logs for all tiers easily accessible. Logs on hosts do not count.
+- [10/10] Deploy on one major cloud: AWS, Google Cloud, Azure, DigitalOcean, or RackSpace.
+- [9/10] Present historical metrics to spot and debug bottlenecks.
+- [2/10] Implement a CDN for content distribution by client location.
 
 ## Deliverables
 
