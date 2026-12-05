@@ -1,0 +1,89 @@
+name: Cell apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  apply:
+    runs-on: self-hosted
+    environment: production
+    timeout-minutes: 90
+    env:
+      AWS_REGION: us-east-1
+      CELL: node-3tier
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: arn:aws:iam::575528165388:role/gha-mkdir-foo-apply
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Drop stale database identity leftovers
+        run: |
+          set -euo pipefail
+          alias_name="alias/node-3tier-prod-db"
+          key_id=$(aws kms list-aliases --query "Aliases[?AliasName=='${alias_name}'].TargetKeyId | [0]" --output text)
+          echo "alias target=${key_id}"
+          if [ -n "$key_id" ] && [ "$key_id" != "None" ]; then
+            state=$(aws kms describe-key --key-id "$key_id" --query 'KeyMetadata.KeyState' --output text)
+            echo "key state=${state}"
+            if [ "$state" = "PendingDeletion" ]; then
+              aws kms delete-alias --alias-name "$alias_name"
+              echo "deleted alias pointing at a pending-deletion key"
+            fi
+          fi
+          if meta=$(aws secretsmanager describe-secret --secret-id node-3tier/db/app 2>/dev/null); then
+            deleted=$(printf '%s' "$meta" | jq -r '.DeletedDate // empty')
+            if [ -n "$deleted" ]; then
+              echo "secret is in the recovery window; force-delete the name"
+              aws secretsmanager delete-secret --secret-id node-3tier/db/app --force-delete-without-recovery
+            else
+              echo "secret node-3tier/db/app is active"
+            fi
+          else
+            echo "secret node-3tier/db/app is absent"
+          fi
+
+      - name: Terraform apply
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          terraform init -input=false
+          set +e
+          terraform plan -input=false -lock-timeout=10m -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then
+            echo "terraform plan failed"
+            exit 1
+          fi
+          if [ "$code" -eq 0 ]; then
+            echo "no changes"
+            exit 0
+          fi
+          terraform show -no-color tfplan > plan.txt
+          if grep -E 'must be replaced' plan.txt | grep -E 'aws_instance\.db|aws_ebs_volume\.data'; then
+            echo "refusing to replace the database instance or data volume"
+            exit 1
+          fi
+          terraform apply -input=false -lock-timeout=10m -auto-approve tfplan
+
+      - name: Capture evidence
+        run: bash .github/scripts/capture-cell-evidence.sh cell-evidence
+
+      - name: Upload evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: cell-evidence
+          path: cell-evidence/transcript.log
+          if-no-files-found: error

@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Read-only AWS evidence for the node-3tier cell. Prints no secret values.
+set -u
+region="${AWS_REGION:-us-east-1}"
+cluster="${CELL:-node-3tier}-prod"
+name="$cluster"
+out="${1:-cell-evidence}"
+mkdir -p "$out"
+
+section() {
+  printf '\n===== %s =====\n' "$1"
+}
+
+{
+  section "caller"
+  aws sts get-caller-identity --output json
+
+  section "ecs services"
+  aws ecs describe-services --cluster "$cluster" --services web api --output json
+
+  section "running task subnets and images"
+  for svc in web api; do
+    echo "-- $svc"
+    tasks=$(aws ecs list-tasks --cluster "$cluster" --service-name "$svc" --desired-status RUNNING --query 'taskArns' --output text)
+    if [ -z "$tasks" ] || [ "$tasks" = "None" ]; then
+      echo "no running tasks"
+      continue
+    fi
+    # shellcheck disable=SC2086
+    aws ecs describe-tasks --cluster "$cluster" --tasks $tasks --output json \
+      --query 'tasks[].{task:taskArn,last:lastStatus,health:healthStatus,az:availabilityZone,image:containers[0].image,subnets:attachments[].details[?name==`subnetId`].value}'
+  done
+
+  section "target health"
+  tgs=$(aws elbv2 describe-target-groups --query "TargetGroups[?starts_with(TargetGroupName, '${name}')].TargetGroupArn" --output text)
+  if [ -n "$tgs" ] && [ "$tgs" != "None" ]; then
+    for tg in $tgs; do
+      echo "-- $tg"
+      aws elbv2 describe-target-health --target-group-arn "$tg" --output json
+    done
+  else
+    echo "no target groups"
+  fi
+
+  section "database instance"
+  aws ec2 describe-instances \
+    --filters "Name=tag:Name,Values=${name}-postgres" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+    --output json \
+    --query 'Reservations[].Instances[].{id:InstanceId,state:State.Name,publicIp:PublicIpAddress,privateIp:PrivateIpAddress,subnet:SubnetId,sgs:SecurityGroups}'
+
+  section "database security group ingress"
+  sgids=$(aws ec2 describe-instances \
+    --filters "Name=tag:Name,Values=${name}-postgres" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+    --query 'Reservations[].Instances[].SecurityGroups[].GroupId' --output text)
+  if [ -n "$sgids" ] && [ "$sgids" != "None" ]; then
+    # shellcheck disable=SC2086
+    aws ec2 describe-security-group-rules --filters "Name=group-id,Values=$(echo $sgids | tr ' ' ',')" --output json \
+      --query 'SecurityGroupRules[?IsEgress==`false`].{id:SecurityGroupRuleId,proto:IpProtocol,from:FromPort,to:ToPort,cidr4:CidrIpv4,cidr6:CidrIpv6,src:ReferencedGroupInfo.GroupId}'
+  else
+    echo "no database security groups"
+  fi
+
+  section "world ingress on 5432"
+  aws ec2 describe-security-group-rules \
+    --filters "Name=ip-protocol,Values=tcp" \
+    --query "SecurityGroupRules[?IsEgress==\`false\` && FromPort==\`5432\` && (CidrIpv4==\`0.0.0.0/0\` || CidrIpv6==\`::/0\`)]" \
+    --output json
+
+  section "alarms"
+  aws cloudwatch describe-alarms \
+    --alarm-names "${name}-postgres-system-status" "${name}-postgres-instance-status" \
+    --output json \
+    --query 'MetricAlarms[].{name:AlarmName,actions:AlarmActions,metric:MetricName}'
+
+  section "backup plan"
+  aws backup list-backup-plans --output json --query "BackupPlansList[?BackupPlanName=='${name}-daily']"
+  plan_id=$(aws backup list-backup-plans --query "BackupPlansList[?BackupPlanName=='${name}-daily'].BackupPlanId | [0]" --output text)
+  echo "plan_id=$plan_id"
+  if [ -n "$plan_id" ] && [ "$plan_id" != "None" ]; then
+    aws backup get-backup-plan --backup-plan-id "$plan_id" --output json
+    aws backup list-backup-selections --backup-plan-id "$plan_id" --output json
+    sel=$(aws backup list-backup-selections --backup-plan-id "$plan_id" --query 'BackupSelectionsList[0].SelectionId' --output text)
+    echo "selection_id=$sel"
+    if [ -n "$sel" ] && [ "$sel" != "None" ]; then
+      aws backup get-backup-selection --backup-plan-id "$plan_id" --selection-id "$sel" --output json
+    fi
+  fi
+
+  section "backup volume tags"
+  aws ec2 describe-volumes \
+    --filters "Name=tag:Backup,Values=${name}-daily" \
+    --output json \
+    --query 'Volumes[].{id:VolumeId,size:Size,state:State,tags:Tags}'
+
+  section "dump bucket"
+  aws s3api list-buckets --query "Buckets[?starts_with(Name, '${name}-db-dumps-')].Name" --output json
+
+  section "pg_dump schedule in user data"
+  iid=$(aws ec2 describe-instances \
+    --filters "Name=tag:Name,Values=${name}-postgres" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+    --query 'Reservations[0].Instances[0].InstanceId' --output text)
+  echo "instance_id=$iid"
+  if [ -n "$iid" ] && [ "$iid" != "None" ]; then
+    aws ec2 describe-instance-attribute --instance-id "$iid" --attribute userData --query 'UserData.Value' --output text \
+      | base64 -d \
+      | grep -E 'OnCalendar=|pg-backup.timer|pg_dump|BACKUP_BUCKET=' \
+      || echo "no pg_dump markers in user data"
+  fi
+
+  section "log groups and streams"
+  for tier in web api db; do
+    group="/${name}/${tier}"
+    echo "-- $group"
+    aws logs describe-log-groups --log-group-name-prefix "$group" --output json \
+      --query "logGroups[?logGroupName=='${group}'].logGroupName"
+    aws logs describe-log-streams --log-group-name "$group" --max-items 5 --output json \
+      --query 'logStreams[].{name:logStreamName,last:lastEventTimestamp}' || echo "describe-log-streams failed for $group"
+  done
+
+  section "dashboard"
+  aws cloudwatch get-dashboard --dashboard-name "${name}-runtime" --output json
+
+  section "cloudfront distributions"
+  aws cloudfront list-distributions --output json \
+    --query 'DistributionList.Items[].{id:Id,comment:Comment,status:Status,enabled:Enabled,domain:DomainName}'
+
+  section "terraform state"
+  if [ -d infra/.terraform ]; then
+    terraform -chdir=infra state list
+  else
+    echo "infra/.terraform missing; state list skipped"
+  fi
+} >"$out/transcript.log" 2>&1
+
+echo "wrote $out/transcript.log"
