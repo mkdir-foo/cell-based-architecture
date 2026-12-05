@@ -85,7 +85,17 @@ jobs:
           registry="${account}.dkr.ecr.${AWS_REGION}.amazonaws.com"
           aws ecr get-login-password --region "$AWS_REGION" \
             | docker login --username AWS --password-stdin "$registry"
-          bash .github/scripts/build-images.sh "$CELL" "$registry" bootstrap
+          missing=0
+          for name in api web; do
+            if aws ecr describe-images --repository-name "${CELL}/${name}" --image-ids imageTag=bootstrap >/dev/null 2>&1; then
+              echo "${CELL}/${name}:bootstrap already in ECR"
+            else
+              missing=1
+            fi
+          done
+          if [ "$missing" -eq 1 ]; then
+            bash .github/scripts/build-images.sh "$CELL" "$registry" bootstrap
+          fi
 
       - name: Wait for services
         run: |

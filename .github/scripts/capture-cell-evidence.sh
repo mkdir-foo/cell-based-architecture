@@ -111,6 +111,16 @@ section() {
   fi
 
   section "log groups and streams"
+  # The database host installs Postgres before the CloudWatch agent starts.
+  db_group="/${name}/db"
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    count=$(aws logs describe-log-streams --log-group-name "$db_group" --query 'length(logStreams)' --output text 2>/dev/null || echo 0)
+    echo "db log streams so far: ${count}"
+    if [ "$count" != "0" ] && [ "$count" != "None" ] && [ -n "$count" ]; then
+      break
+    fi
+    sleep 30
+  done
   for tier in web api db; do
     group="/${name}/${tier}"
     echo "-- $group"
