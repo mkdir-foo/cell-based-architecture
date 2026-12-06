@@ -47,7 +47,6 @@ Related: [[environment]], [[app-bugs]].
 # TODO / Future Projects
 
 - Architecture diagram for interview.
-- Test suite and a tests gate before deploy (`tests.yml` is commented out; tests are not written until instructed).
 - Web and API are not reachable from the Internet until CloudFront exists; the ALB admits only the CloudFront prefix list.
 - Single NAT gateway and single-AZ Postgres: AZ loss of the DB is a restore, not a failover.
 - Uncomment the CloudFront distribution after AWS allows CreateDistribution. Until then, leave the ALB closed to the public internet.
