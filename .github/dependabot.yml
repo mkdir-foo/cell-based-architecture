@@ -1,0 +1,30 @@
+version: 2
+updates:
+  - package-ecosystem: "terraform"
+    directories:
+      - "/infra"
+      - "/infra/modules/*"
+      - "/.external/iam"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directories:
+      - "/cells/node-3tier/api"
+      - "/cells/node-3tier/web"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
+    directories:
+      - "/.external/gh-runner"
+      - "/cells/node-3tier/api"
+      - "/cells/node-3tier/web"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "devcontainers"
+    directory: "/"
+    schedule:
+      interval: "weekly"
