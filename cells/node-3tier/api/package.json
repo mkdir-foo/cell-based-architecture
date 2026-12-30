@@ -8,6 +8,6 @@
   "dependencies": {
     "express": "~4.13.1",
     "pg": "8.2.1",
-    "node-uuid": "1.4.7"
+    "node-uuid": "1.4.8"
   }
 }
