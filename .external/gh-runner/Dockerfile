@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Official runner image plus the myoung34/github-runner tool set, uv, and
 # Python 3.14. Renovate bumps this tag when actions/runner releases.
-FROM ghcr.io/actions/actions-runner:2.338.2
+FROM ghcr.io/actions/actions-runner:2.339.1
 
 USER root
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
