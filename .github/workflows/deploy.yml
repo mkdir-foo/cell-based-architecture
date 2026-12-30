@@ -39,7 +39,7 @@ jobs:
 
       - name: Setup Terraform
         if: hashFiles('infra/**/*.tf') != ''
-        uses: hashicorp/setup-terraform@v3
+        uses: hashicorp/setup-terraform@v4
 
       - name: Validate Terraform
         if: hashFiles('infra/**/*.tf') != ''
